@@ -16,12 +16,12 @@ interface CircularWatchMapProps {
   onMapTap: (location: LatLng) => void;
 }
 
-// Primary crisp street map (CartoDB Voyager: rich roads, parks, rivers, Vietnamese street names)
+// Free, zero-API-key OpenStreetMap street tiles (detailed Vietnamese roads, alleys & landmarks)
 // Styled with high-visibility Night Navigation filter in `oled-dark` mode, and crisp daylight in `daylight` mode.
 const PRIMARY_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+  'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
 
-// Automatic fallback if CartoDB is unreachable on a restricted network
+// Automatic zero-API-key CDN fallback (Esri World Street Map)
 const FALLBACK_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
 
@@ -108,11 +108,12 @@ export function CircularWatchMap({
       }
       const layer = useFallback
         ? L.tileLayer(FALLBACK_TILE_URL, {
+            maxNativeZoom: 18,
             maxZoom: 19,
           })
         : L.tileLayer(PRIMARY_TILE_URL, {
+            maxNativeZoom: 18,
             maxZoom: 19,
-            subdomains: 'abcd',
           });
 
       let errorCount = 0;

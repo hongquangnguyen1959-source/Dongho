@@ -830,7 +830,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090B0E] text-[#F4F6F8] flex flex-col">
+    <div className="min-h-screen bg-[#090B0E] text-[#F4F6F8] flex flex-col overflow-x-hidden">
       {/* Clean 3-Zone Top Bar */}
       <header className="h-16 px-5 lg:px-8 border-b border-white/[0.07] flex items-center justify-between gap-8 shrink-0 bg-[#090B0E]/95 backdrop-blur-md sticky top-0 z-40">
         {/* Zone 1: Single-line Brand Wordmark */}

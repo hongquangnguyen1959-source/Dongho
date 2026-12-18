@@ -84,10 +84,10 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/[a-d]\.basemaps\.cartocdn\.com\/.*/i,
+              urlPattern: /^https:\/\/tile\.openstreetmap\.de\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'gt-nav-map-tiles',
+                cacheName: 'gt-nav-osm-tiles-v2',
                 expiration: {
                   maxEntries: 350,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
@@ -101,7 +101,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/server\.arcgisonline\.com\/.*/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'gt-nav-fallback-tiles',
+                cacheName: 'gt-nav-esri-tiles-v2',
                 expiration: {
                   maxEntries: 250,
                   maxAgeSeconds: 60 * 60 * 24 * 14,
