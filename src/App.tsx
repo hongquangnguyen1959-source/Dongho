@@ -36,10 +36,12 @@ import {
   triggerWatchHaptic,
 } from './services/voiceService';
 import {
+  buildWatchMiniMapPoints,
   isRunningInsideAndroidCompanion,
   pushStopToNativeWatch,
   pushTurnPacketToNativeWatch,
   requestNativeWatchConnection,
+  speakViaNativeAndroid,
   subscribeNativeWatchEvents,
   type NativeBridgeStatus,
   type WatchTurnPacket,
@@ -340,7 +342,7 @@ export default function App() {
       };
     }, [route, cumulativeDistances, totalPolylineDistance, traveledMeters]);
 
-  // Build live P2P packet for Huawei Watch GT 3 Pro and push automatically when inside Android Companion
+  // Build live P2P packet (including heading-up mini-map polyline) for Huawei Watch GT 3 Pro
   const latestWatchPacket: WatchTurnPacket | null = useMemo(() => {
     if (!route || !isNavigating || route.steps.length === 0) return null;
     const step = route.steps[Math.min(activeStepIndex, route.steps.length - 1)];
@@ -348,6 +350,12 @@ export default function App() {
       activeStepIndex + 1 < route.steps.length
         ? route.steps[activeStepIndex + 1]
         : null;
+    const miniMap = buildWatchMiniMapPoints(
+      route.polyline,
+      userPosition,
+      headingDeg,
+      traveledSegmentIndex,
+    );
     return {
       type: 'nav_update',
       icon: step.icon,
@@ -358,6 +366,8 @@ export default function App() {
       remainingDistance: formatDistance(remainingDistance, voiceSettings.language),
       etaClock: formatEtaTime(remainingDuration),
       progress: Number(progressRatio.toFixed(3)),
+      headingDeg: Math.round(headingDeg),
+      miniMap,
       haptic: lastHaptic?.pattern,
       hapticId: lastHaptic?.id,
     };
@@ -371,6 +381,9 @@ export default function App() {
     progressRatio,
     voiceSettings.language,
     lastHaptic,
+    userPosition,
+    headingDeg,
+    traveledSegmentIndex,
   ]);
 
   const lastSentPacketKeyRef = useRef<string>('');
@@ -421,7 +434,9 @@ export default function App() {
         setLastHaptic({ id: Date.now(), pattern, label: hapticLabel });
       }
       if (!silentSpeak) {
-        speakNavigation(spokenText, voiceSettings, pattern);
+        if (!speakViaNativeAndroid(spokenText)) {
+          speakNavigation(spokenText, voiceSettings, pattern);
+        }
       }
     },
     [voiceSettings],

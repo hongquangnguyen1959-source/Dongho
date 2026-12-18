@@ -17,8 +17,8 @@ import androidx.core.content.ContextCompat
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        // Point to your published GT Nav Pro web app URL (or local dist assets)
-        private const val APP_URL = "https://YOUR_PUBLISHED_GT_NAV_PRO_URL"
+        // Pre-configured to your live GT Nav Pro web app URL
+        private const val APP_URL = "https://dongho-zeta.vercel.app"
         private const val PERMISSION_REQ_CODE = 1001
     }
 

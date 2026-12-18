@@ -1,44 +1,39 @@
 <div class="watch-root" onswipe="handleSwipe">
-  <!-- Top circular safe-zone: Clock & Phone Link -->
-  <div class="top-bar">
-    <text class="clock-text">{{ clockText }}</text>
-    <text class="status-text {{ isConnected ? 'status-ok' : 'status-wait' }}">
-      {{ statusLabel }}
-    </text>
+  <!-- Full-screen circular canvas for Live Route Mini-Map OR Giant Arrow -->
+  <canvas
+    ref="navCanvas"
+    class="nav-canvas"
+    onclick="handleToggleView"
+  ></canvas>
+
+  <!-- Top circular safe-zone overlay -->
+  <div class="top-overlay" if="{{ isNavigating }}">
+    <div class="turn-pill" onclick="handleToggleView">
+      <text class="turn-dist">{{ distanceText }}</text>
+      <text class="turn-street">{{ streetName }}</text>
+    </div>
+    <text class="top-clock">{{ clockText }}</text>
   </div>
 
-  <!-- Active Turn-by-Turn Navigation View -->
-  <div class="nav-body" if="{{ isNavigating }}">
-    <canvas ref="arrowCanvas" class="arrow-canvas"></canvas>
-
-    <text class="distance-text">{{ distanceText }}</text>
-    <text class="street-text">{{ streetName }}</text>
-
-    <text class="next-text" if="{{ nextTurn }}">
-      Sau do: {{ nextTurn }}
-    </text>
-  </div>
-
-  <!-- Idle / Waiting for Android Companion View -->
-  <div class="idle-body" else>
+  <!-- Idle waiting screen when not navigating -->
+  <div class="idle-overlay" if="{{ !isNavigating }}">
+    <text class="clock-idle">{{ clockText }}</text>
     <text class="idle-title">GT Nav Pro</text>
     <text class="idle-sub">
-      {{ isConnected ? 'San sang nhan lo trinh tu dien thoai' : 'Mo GT Nav Pro tren dien thoai Android' }}
+      {{ isConnected ? 'San sang nhan ban do tu dien thoai' : 'Mo GT Nav Pro tren dien thoai Android' }}
     </text>
     <input
       type="button"
       class="ping-btn"
-      value="Kiem tra ket noi"
+      value="Ket noi dien thoai"
       onclick="handlePingPhone"
     />
+    <text class="hint-line">{{ statusLabel }}</text>
   </div>
 
-  <!-- Bottom circular safe-zone: ETA & Remaining Distance -->
-  <div class="bottom-bar" if="{{ isNavigating }}">
-    <text class="eta-line">{{ remainingDuration }} · {{ remainingDistance }}</text>
-    <text class="arrival-line">Den luc {{ etaClock }}</text>
-  </div>
-  <div class="bottom-bar" else>
-    <text class="hint-line">Vuot phai de thoat</text>
+  <!-- Bottom circular safe-zone ETA bar -->
+  <div class="bottom-overlay" if="{{ isNavigating }}">
+    <text class="eta-main">{{ remainingDuration }} · {{ remainingDistance }}</text>
+    <text class="eta-sub">Den {{ etaClock }} · {{ viewMode === 'map' ? 'Cham: Mui ten' : 'Cham: Ban do' }}</text>
   </div>
 </div>
