@@ -1,0 +1,6 @@
+{
+  "name": "GT Nav Pro — Bản Đồ Smartwatch Huawei GT 3 Pro",
+  "description": "Ứng dụng bản đồ và dẫn đường bằng giọng nói tối ưu cho màn hình tròn AMOLED của đồng hồ Huawei Watch GT 3 Pro.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
