@@ -44,9 +44,18 @@ import {
   type NativeBridgeStatus,
   type WatchTurnPacket,
 } from './services/gtWatchBridge';
+import {
+  acquireNavigationWakeLock,
+  getWatchNotificationPermission,
+  pushTurnNotificationToWatch,
+  requestWatchNotificationPermission,
+  type WatchNotifPermission,
+} from './services/watchSyncService';
 import { HuaweiWatchGT3Pro } from './components/HuaweiWatchGT3Pro';
 import { CompanionPanel } from './components/CompanionPanel';
 import { WatchConnectModal } from './components/WatchConnectModal';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 const STORAGE_SAVED_KEY = 'gt_nav_pro_saved_places_v1';
 const STORAGE_VOICE_KEY = 'gt_nav_pro_voice_settings_v1';
@@ -186,7 +195,7 @@ export default function App() {
   const stopVoiceRecRef = useRef<(() => void) | null>(null);
   const announcedKeysRef = useRef<Set<string>>(new Set());
 
-  // Huawei Watch GT 3 Pro Native Wear Engine Bridge & Export Modal
+  // Huawei Watch GT 3 Pro Native Wear Engine Bridge, Notification Mirroring & Bluetooth State
   const [connectModalOpen, setConnectModalOpen] = useState(false);
   const [bridgeStatus, setBridgeStatus] = useState<NativeBridgeStatus>(() => ({
     isNativeHost: isRunningInsideAndroidCompanion(),
@@ -194,6 +203,19 @@ export default function App() {
     deviceName: null,
     message: '',
   }));
+  const [notifPermission, setNotifPermission] = useState<WatchNotifPermission>(
+    () => getWatchNotificationPermission(),
+  );
+  const [watchMirrorEnabled, setWatchMirrorEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('gt_nav_watch_mirror') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [detectedBluetoothWatch, setDetectedBluetoothWatch] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const unsubscribe = subscribeNativeWatchEvents((patch) => {
@@ -204,6 +226,46 @@ export default function App() {
     }
     return unsubscribe;
   }, []);
+
+  // Keep phone screen awake while actively navigating
+  useEffect(() => {
+    if (!isNavigating) return;
+    let releaseLock: (() => void) | null = null;
+    let active = true;
+    acquireNavigationWakeLock().then((release) => {
+      if (!active) {
+        release?.();
+      } else {
+        releaseLock = release;
+      }
+    });
+    return () => {
+      active = false;
+      releaseLock?.();
+    };
+  }, [isNavigating]);
+
+  const handleToggleWatchMirror = useCallback(async () => {
+    if (watchMirrorEnabled && notifPermission === 'granted') {
+      setWatchMirrorEnabled(false);
+      try {
+        localStorage.setItem('gt_nav_watch_mirror', '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
+    const perm = await requestWatchNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      setWatchMirrorEnabled(true);
+      try {
+        localStorage.setItem('gt_nav_watch_mirror', '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [watchMirrorEnabled, notifPermission]);
 
   // Persist saved places & voice settings
   useEffect(() => {
@@ -312,13 +374,31 @@ export default function App() {
   ]);
 
   const lastSentPacketKeyRef = useRef<string>('');
+  const lastMirroredTurnKeyRef = useRef<string>('');
   useEffect(() => {
-    if (!latestWatchPacket || !bridgeStatus.isNativeHost) return;
+    if (!latestWatchPacket) return;
     const key = `${latestWatchPacket.icon}|${latestWatchPacket.distanceText}|${latestWatchPacket.streetName}|${latestWatchPacket.hapticId ?? 0}`;
-    if (key === lastSentPacketKeyRef.current) return;
-    lastSentPacketKeyRef.current = key;
-    pushTurnPacketToNativeWatch(latestWatchPacket);
-  }, [latestWatchPacket, bridgeStatus.isNativeHost]);
+    if (bridgeStatus.isNativeHost && key !== lastSentPacketKeyRef.current) {
+      lastSentPacketKeyRef.current = key;
+      pushTurnPacketToNativeWatch(latestWatchPacket);
+    }
+
+    // Mirror crisp turn alerts to Huawei Watch GT 3 Pro via Huawei Health Notification sync
+    if (
+      watchMirrorEnabled &&
+      notifPermission === 'granted' &&
+      latestWatchPacket.hapticId &&
+      String(latestWatchPacket.hapticId) !== lastMirroredTurnKeyRef.current
+    ) {
+      lastMirroredTurnKeyRef.current = String(latestWatchPacket.hapticId);
+      pushTurnNotificationToWatch(latestWatchPacket);
+    }
+  }, [
+    latestWatchPacket,
+    bridgeStatus.isNativeHost,
+    watchMirrorEnabled,
+    notifPermission,
+  ]);
 
   const emitHapticAndVoice = useCallback(
     (
@@ -793,25 +873,9 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Zone 3: Single Primary Action */}
+        {/* Zone 3: Single Primary Action — Install PWA onto Device */}
         <div className="shrink-0">
-          <button
-            type="button"
-            onClick={() => setStandaloneWatchMode((prev) => !prev)}
-            className="h-9 px-4 rounded-xl bg-white text-black hover:bg-neutral-200 text-xs font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
-          >
-            {standaloneWatchMode ? (
-              <>
-                <Minimize2 className="w-3.5 h-3.5" />
-                <span>Mở bảng điều khiển</span>
-              </>
-            ) : (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" />
-                <span>Chế độ đồng hồ</span>
-              </>
-            )}
-          </button>
+          <PWAInstallButton variant="header" />
         </div>
       </header>
 
@@ -964,6 +1028,24 @@ export default function App() {
               >
                 {aodMode ? 'Tắt AOD' : 'Thử màn hình AOD'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setStandaloneWatchMode((prev) => !prev)}
+                className="h-9 px-3.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] text-xs font-medium text-neutral-200 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                {standaloneWatchMode ? (
+                  <>
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span>Hiện bảng điều khiển</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>Toàn màn hình đồng hồ</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </section>
@@ -1014,7 +1096,10 @@ export default function App() {
             }
             onSaveCurrentDestination={handleSaveCurrentDestination}
             onDeleteSavedPlace={handleDeleteSavedPlace}
-            nativeWatchConnected={bridgeStatus.connected}
+            nativeWatchConnected={
+              bridgeStatus.connected ||
+              (watchMirrorEnabled && notifPermission === 'granted')
+            }
             onOpenWatchConnect={() => setConnectModalOpen(true)}
           />
         )}
@@ -1026,7 +1111,14 @@ export default function App() {
         bridgeStatus={bridgeStatus}
         onConnectNativeWatch={() => requestNativeWatchConnection()}
         latestPacket={latestWatchPacket}
+        watchMirrorEnabled={watchMirrorEnabled}
+        notifPermission={notifPermission}
+        onToggleWatchMirror={handleToggleWatchMirror}
+        detectedBluetoothWatch={detectedBluetoothWatch}
+        onBluetoothWatchDetected={setDetectedBluetoothWatch}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }
