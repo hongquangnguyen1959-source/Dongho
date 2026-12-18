@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
   Bell,
   BellRing,
   Bluetooth,
   Check,
+  CheckCircle2,
   Code2,
   Copy,
   Download,
+  ExternalLink,
   Smartphone,
   Watch,
   X,
@@ -54,13 +57,24 @@ export function WatchConnectModal({
   const [tab, setTab] = useState<ModalTab>('quick');
   const [isDownloading, setIsDownloading] = useState(false);
   const [selectedFileId, setSelectedFileId] = useState('watch-js');
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
+  const [chromeEnabledInHealth, setChromeEnabledInHealth] = useState(false);
 
   const [testNotifFeedback, setTestNotifFeedback] = useState<string | null>(
     null,
   );
   const [isScanningBt, setIsScanningBt] = useState(false);
   const [btFeedback, setBtFeedback] = useState<string | null>(null);
+
+  const isInsideIframe = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  }, []);
 
   const currentUrl =
     typeof window !== 'undefined' ? window.location.origin : 'https://your-app-url';
@@ -87,8 +101,18 @@ export function WatchConnectModal({
   const handleCopyCode = async () => {
     try {
       await navigator.clipboard.writeText(activeFile.content);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 1800);
+    } catch {
+      // Ignore clipboard restriction
+    }
+  };
+
+  const handleCopyAppUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedUrl(true);
+      window.setTimeout(() => setCopiedUrl(false), 1800);
     } catch {
       // Ignore clipboard restriction
     }
@@ -99,11 +123,19 @@ export function WatchConnectModal({
       await onToggleWatchMirror();
     }
     const ok = await sendTestWatchNotification();
-    setTestNotifFeedback(
-      ok
-        ? 'Đã gửi lệnh “↱ 120 m · Rẽ phải”. Kiểm tra thông báo trên Huawei Watch GT 3 Pro!'
-        : 'Chưa cấp quyền Thông báo hoặc trình duyệt đang chặn thông báo trong khung xem trước.',
-    );
+    if (ok) {
+      setTestNotifFeedback(
+        'Đã gửi thông báo “↱ 120 m · Rẽ phải vào Đường Lê Lợi” từ trình duyệt. Nếu đồng hồ GT 3 Pro chưa rung, hãy kiểm tra trong Huawei Health → Thông báo đã bật mục Chrome chưa.',
+      );
+    } else if (isInsideIframe) {
+      setTestNotifFeedback(
+        'Khung xem trước đang chặn thông báo hệ thống. Hãy mở trực tiếp đường dẫn app bằng Chrome trên điện thoại Android rồi thử lại.',
+      );
+    } else {
+      setTestNotifFeedback(
+        'Trình duyệt chưa được cấp quyền Thông báo. Vào Cài đặt trang web của Chrome để bật Thông báo cho trang này.',
+      );
+    }
   };
 
   const handleScanBluetooth = async () => {
@@ -119,6 +151,8 @@ export function WatchConnectModal({
       setIsScanningBt(false);
     }
   };
+
+  const notifReady = watchMirrorEnabled && notifPermission === 'granted';
 
   return (
     <div
@@ -136,10 +170,10 @@ export function WatchConnectModal({
                 id="gt-connect-title"
                 className="font-display text-lg font-bold text-white"
               >
-                Tải app về máy &amp; Kết nối Huawei Watch GT 3 Pro
+                Kết nối với Huawei Watch GT 3 Pro thật
               </h2>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Cài trực tiếp lên điện thoại để đẩy chỉ đường sang GT 3 Pro ngay lập tức
+                Cách hiện chỉ đường trực tiếp lên mặt đồng hồ qua Huawei Health
               </p>
             </div>
             <button
@@ -152,7 +186,6 @@ export function WatchConnectModal({
             </button>
           </div>
 
-          {/* Clean segmented mode tabs */}
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#090B0E] border border-white/[0.06]">
             <button
               type="button"
@@ -164,7 +197,7 @@ export function WatchConnectModal({
               }`}
             >
               <Watch className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Dùng ngay trên điện thoại + GT 3 Pro</span>
+              <span>Kết nối ngay qua Huawei Health</span>
             </button>
             <button
               type="button"
@@ -176,7 +209,7 @@ export function WatchConnectModal({
               }`}
             >
               <Code2 className="w-3.5 h-3.5 text-sky-400" />
-              <span>Bộ mã nguồn Native (.hap + APK)</span>
+              <span>Đưa lên AppGallery (Build .hap + APK)</span>
             </button>
           </div>
         </div>
@@ -185,76 +218,128 @@ export function WatchConnectModal({
         <div className="flex-1 overflow-y-auto panel-scroll p-6 space-y-5">
           {tab === 'quick' ? (
             <>
-              {/* Step 1: Install PWA onto Phone */}
-              <div className="p-4 rounded-2xl bg-[#090B0E] border border-white/[0.08] space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <Smartphone className="w-4 h-4 text-emerald-400" />
-                    <span>01. Tải ứng dụng GT Nav Pro về điện thoại</span>
+              {/* Crucial Clarification: Why "GT Nav Pro" is NOT listed by name inside Huawei Health */}
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-400/30 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-200">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-300" />
+                  <span>Vì sao mở Huawei Health không thấy tên “GT Nav Pro”?</span>
+                </div>
+                <p className="text-xs text-amber-100/90 leading-relaxed">
+                  Trong <strong>Huawei Health → Thông báo</strong>, ứng dụng web cài từ trình duyệt sẽ gửi thông báo dưới tên trình duyệt <strong className="text-white">Chrome</strong> (Android) chứ không hiện tên riêng “GT Nav Pro”. Còn mục <strong>AppGallery</strong> trong Huawei Health chỉ hiện các app <code>.hap</code> đã được lập trình viên nộp lên kho Huawei.
+                </p>
+              </div>
+
+              {/* Iframe warning when viewed inside AI Studio preview */}
+              {isInsideIframe && (
+                <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-400/25 space-y-2.5">
+                  <div className="text-xs font-semibold text-sky-200">
+                    Mở ứng dụng trực tiếp bằng Chrome trên điện thoại Android
                   </div>
+                  <p className="text-xs text-neutral-300 leading-relaxed">
+                    Hiện bạn đang xem ứng dụng trong khung xem trước. Hãy xuất bản (Publish) ứng dụng rồi mở đường dẫn trực tiếp bằng <strong>Google Chrome</strong> trên điện thoại đang kết nối với GT 3 Pro để cài app và gửi thông báo sang đồng hồ.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleCopyAppUrl}
+                    className="h-9 px-3.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-200 text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                  >
+                    {copiedUrl ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Đã sao chép đường dẫn</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Sao chép đường dẫn hiện tại</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {/* Step 1: Install on Phone */}
+              <div className="p-4 rounded-2xl bg-[#090B0E] border border-white/[0.08] space-y-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <Smartphone className="w-4 h-4 text-emerald-400" />
+                  <span>Bước 1. Cài GT Nav Pro lên điện thoại</span>
                 </div>
                 <p className="text-xs text-neutral-400 leading-relaxed">
-                  Cài trực tiếp dưới dạng ứng dụng độc lập (PWA) lên màn hình chính Android/iPhone, chạy toàn màn hình, giữ sáng khi dẫn đường và lưu sẵn bản đồ ngoại tuyến.
+                  Mở bằng <strong className="text-neutral-200">Chrome</strong> trên Android (hoặc Safari trên iPhone) rồi bấm nút dưới để lưu app ra màn hình chính.
                 </p>
                 <PWAInstallButton variant="card" />
               </div>
 
-              {/* Step 2: Huawei Health Watch Notification Mirroring */}
+              {/* Step 2: Enable Chrome inside Huawei Health Notifications */}
               <div className="p-4 rounded-2xl bg-[#090B0E] border border-emerald-500/25 space-y-3.5">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-white">
                     <BellRing className="w-4 h-4 text-emerald-400" />
-                    <span>02. Đẩy ngã rẽ sang Huawei Watch GT 3 Pro</span>
+                    <span>Bước 2. Bật mục “Chrome” trong Huawei Health</span>
                   </div>
                   <span
                     className={`text-xs font-semibold ${
-                      watchMirrorEnabled && notifPermission === 'granted'
-                        ? 'text-emerald-400'
-                        : 'text-neutral-400'
+                      notifReady ? 'text-emerald-400' : 'text-neutral-400'
                     }`}
                   >
-                    {watchMirrorEnabled && notifPermission === 'granted'
-                      ? 'Đang bật đồng bộ'
-                      : 'Chưa bật'}
+                    {notifReady ? 'App đã bật' : 'Chưa bật'}
                   </span>
                 </div>
 
-                <p className="text-xs text-neutral-300 leading-relaxed">
-                  Mỗi khi đến gần ngã rẽ, app tự gửi thông báo mũi tên (ví dụ:{' '}
-                  <strong className="text-emerald-300">↱ 120 m · Rẽ phải vào Lê Lợi</strong>) để{' '}
-                  <strong className="text-white">Huawei Health</strong> đẩy thẳng lên mặt đồng hồ GT 3 Pro kèm rung cổ tay — không cần cài thêm phần mềm trên máy tính.
-                </p>
+                <ol className="space-y-2 text-xs text-neutral-300 leading-relaxed">
+                  <li>
+                    <strong className="text-white">1.</strong> Mở ứng dụng <strong className="text-white">Huawei Health</strong> trên điện thoại Android.
+                  </li>
+                  <li>
+                    <strong className="text-white">2.</strong> Chọn tab <strong className="text-white">Thiết bị (Devices)</strong> → chọn <strong className="text-white">HUAWEI WATCH GT 3 Pro</strong>.
+                  </li>
+                  <li>
+                    <strong className="text-white">3.</strong> Chọn <strong className="text-white">Thông báo (Notifications)</strong> → bật công tắc trên cùng.
+                  </li>
+                  <li>
+                    <strong className="text-white">4.</strong> Kéo xuống tìm đúng mục <strong className="text-emerald-300">Chrome</strong> (không tìm tên GT Nav Pro) và <strong className="text-white">gạt bật lên</strong>.
+                  </li>
+                </ol>
 
-                <div className="text-[11px] text-neutral-400 space-y-1 border-t border-white/[0.06] pt-2.5">
-                  <div>
-                    Trên điện thoại: Mở <strong className="text-neutral-200">Huawei Health → Thiết bị → GT 3 Pro → Thông báo</strong> → Bật cho <strong className="text-neutral-200">Chrome</strong> hoặc <strong className="text-neutral-200">GT Nav Pro</strong>.
-                  </div>
-                </div>
+                <label className="flex items-center gap-2.5 pt-1 text-xs text-neutral-200 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={chromeEnabledInHealth}
+                    onChange={(e) => setChromeEnabledInHealth(e.target.checked)}
+                    className="w-4 h-4 accent-emerald-500 rounded"
+                  />
+                  <span>Tôi đã bật thông báo cho Chrome trong Huawei Health</span>
+                </label>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={onToggleWatchMirror}
                     className={`h-10 px-4 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors ${
-                      watchMirrorEnabled && notifPermission === 'granted'
+                      notifReady
                         ? 'bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 hover:bg-emerald-500/25'
                         : 'bg-emerald-500 text-black hover:bg-emerald-400'
                     }`}
                   >
-                    <Bell className="w-4 h-4" />
-                    <span>
-                      {watchMirrorEnabled && notifPermission === 'granted'
-                        ? 'Tắt đồng bộ thông báo'
-                        : 'Bật đồng bộ lên GT 3 Pro'}
-                    </span>
+                    {notifReady ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Đang bật đẩy ngã rẽ (Bấm để tắt)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Bell className="w-4 h-4" />
+                        <span>Cấp quyền &amp; Bật đẩy ngã rẽ</span>
+                      </>
+                    )}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleTestNotification}
-                    className="h-10 px-4 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-semibold text-white transition-colors"
+                    className="h-10 px-4 rounded-xl bg-white/[0.09] hover:bg-white/[0.15] text-xs font-semibold text-white transition-colors"
                   >
-                    Gửi thử ngã rẽ lên đồng hồ
+                    Gửi thử ngã rẽ lên GT 3 Pro
                   </button>
                 </div>
 
@@ -265,12 +350,12 @@ export function WatchConnectModal({
                 )}
               </div>
 
-              {/* Step 3: Web Bluetooth Watch Detection */}
+              {/* Step 3: Bluetooth Audio / Watch Scan */}
               <div className="p-4 rounded-2xl bg-[#090B0E] border border-white/[0.08] space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 text-sm font-semibold text-white">
                     <Bluetooth className="w-4 h-4 text-sky-400" />
-                    <span>03. Kiểm tra Bluetooth Huawei Watch GT 3 Pro</span>
+                    <span>Bước 3. Kiểm tra Bluetooth GT 3 Pro</span>
                   </div>
                   {detectedBluetoothWatch && (
                     <span className="text-xs font-medium text-sky-300">
@@ -279,7 +364,7 @@ export function WatchConnectModal({
                   )}
                 </div>
                 <p className="text-xs text-neutral-400 leading-relaxed">
-                  Trên Chrome Android, bạn có thể quét xác nhận đồng hồ GT 3 Pro ở gần và kết nối âm thanh Bluetooth để nghe giọng nói chỉ đường qua tai nghe hoặc loa đồng hồ.
+                  Đảm bảo GT 3 Pro đang kết nối Bluetooth trong Huawei Health. Bạn có thể bấm quét thử từ Chrome Android để xác nhận đồng hồ ở gần.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -316,7 +401,17 @@ export function WatchConnectModal({
             </>
           ) : (
             <>
-              {/* Native Developer Kit Tab */}
+              {/* Native AppGallery / DevEco Explanation */}
+              <div className="p-4 rounded-2xl bg-[#090B0E] border border-white/[0.08] space-y-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-white">
+                  <ExternalLink className="w-4 h-4 text-sky-400" />
+                  <span>Muốn có biểu tượng app riêng trong mục AppGallery của Huawei Health?</span>
+                </div>
+                <p className="text-xs text-neutral-400 leading-relaxed">
+                  Huawei khóa việc cài trực tiếp app lên GT 3 Pro từ trình duyệt. Để app xuất hiện trong <strong className="text-neutral-200">Huawei Health → AppGallery</strong> giống G Navigation, cần tải bộ mã nguồn bên dưới về máy tính để build file <code className="text-emerald-300">.hap</code> bằng <strong className="text-neutral-200">Huawei DevEco Studio</strong> và file <code className="text-sky-300">.apk</code> bằng <strong className="text-neutral-200">Android Studio</strong>.
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-4 rounded-2xl bg-[#090B0E] border border-white/[0.08] flex flex-col justify-between gap-4">
                   <div className="space-y-2">
@@ -354,7 +449,7 @@ export function WatchConnectModal({
                       <span>Tải mã nguồn DevEco + Android Studio</span>
                     </div>
                     <p className="text-xs text-neutral-400 leading-relaxed">
-                      Dành cho lập trình viên muốn build app mặt đồng hồ riêng (.hap) cho GT 3 Pro và APK cầu nối Android.
+                      Gồm đủ 2 project: mặt đồng hồ 466×466 (<code>huawei-gt3pro-watch</code>) và app Android Wear Engine (<code>android-companion</code>).
                     </p>
                   </div>
 
@@ -427,7 +522,7 @@ export function WatchConnectModal({
                     onClick={handleCopyCode}
                     className="h-8 px-3 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs text-neutral-200 flex items-center gap-1.5 transition-colors"
                   >
-                    {copied ? (
+                    {copiedCode ? (
                       <>
                         <Check className="w-3.5 h-3.5 text-emerald-400" />
                         <span>Đã sao chép</span>
