@@ -22,6 +22,8 @@ import {
   computeCumulativeDistances,
   computeRoute,
   formatDistance,
+  formatDuration,
+  formatEtaTime,
   haversineDistance,
   reverseGeocode,
   sampleRouteAtDistance,
@@ -33,8 +35,18 @@ import {
   stopSpeaking,
   triggerWatchHaptic,
 } from './services/voiceService';
+import {
+  isRunningInsideAndroidCompanion,
+  pushStopToNativeWatch,
+  pushTurnPacketToNativeWatch,
+  requestNativeWatchConnection,
+  subscribeNativeWatchEvents,
+  type NativeBridgeStatus,
+  type WatchTurnPacket,
+} from './services/gtWatchBridge';
 import { HuaweiWatchGT3Pro } from './components/HuaweiWatchGT3Pro';
 import { CompanionPanel } from './components/CompanionPanel';
+import { WatchConnectModal } from './components/WatchConnectModal';
 
 const STORAGE_SAVED_KEY = 'gt_nav_pro_saved_places_v1';
 const STORAGE_VOICE_KEY = 'gt_nav_pro_voice_settings_v1';
@@ -174,6 +186,25 @@ export default function App() {
   const stopVoiceRecRef = useRef<(() => void) | null>(null);
   const announcedKeysRef = useRef<Set<string>>(new Set());
 
+  // Huawei Watch GT 3 Pro Native Wear Engine Bridge & Export Modal
+  const [connectModalOpen, setConnectModalOpen] = useState(false);
+  const [bridgeStatus, setBridgeStatus] = useState<NativeBridgeStatus>(() => ({
+    isNativeHost: isRunningInsideAndroidCompanion(),
+    connected: false,
+    deviceName: null,
+    message: '',
+  }));
+
+  useEffect(() => {
+    const unsubscribe = subscribeNativeWatchEvents((patch) => {
+      setBridgeStatus((prev) => ({ ...prev, ...patch }));
+    });
+    if (isRunningInsideAndroidCompanion()) {
+      requestNativeWatchConnection();
+    }
+    return unsubscribe;
+  }, []);
+
   // Persist saved places & voice settings
   useEffect(() => {
     try {
@@ -246,6 +277,48 @@ export default function App() {
         progressRatio: ratio,
       };
     }, [route, cumulativeDistances, totalPolylineDistance, traveledMeters]);
+
+  // Build live P2P packet for Huawei Watch GT 3 Pro and push automatically when inside Android Companion
+  const latestWatchPacket: WatchTurnPacket | null = useMemo(() => {
+    if (!route || !isNavigating || route.steps.length === 0) return null;
+    const step = route.steps[Math.min(activeStepIndex, route.steps.length - 1)];
+    const nextStep =
+      activeStepIndex + 1 < route.steps.length
+        ? route.steps[activeStepIndex + 1]
+        : null;
+    return {
+      type: 'nav_update',
+      icon: step.icon,
+      distanceText: formatDistance(distanceToNextTurn, voiceSettings.language),
+      streetName: step.streetName,
+      nextTurn: nextStep ? nextStep.instruction : '',
+      remainingDuration: formatDuration(remainingDuration, voiceSettings.language),
+      remainingDistance: formatDistance(remainingDistance, voiceSettings.language),
+      etaClock: formatEtaTime(remainingDuration),
+      progress: Number(progressRatio.toFixed(3)),
+      haptic: lastHaptic?.pattern,
+      hapticId: lastHaptic?.id,
+    };
+  }, [
+    route,
+    isNavigating,
+    activeStepIndex,
+    distanceToNextTurn,
+    remainingDuration,
+    remainingDistance,
+    progressRatio,
+    voiceSettings.language,
+    lastHaptic,
+  ]);
+
+  const lastSentPacketKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (!latestWatchPacket || !bridgeStatus.isNativeHost) return;
+    const key = `${latestWatchPacket.icon}|${latestWatchPacket.distanceText}|${latestWatchPacket.streetName}|${latestWatchPacket.hapticId ?? 0}`;
+    if (key === lastSentPacketKeyRef.current) return;
+    lastSentPacketKeyRef.current = key;
+    pushTurnPacketToNativeWatch(latestWatchPacket);
+  }, [latestWatchPacket, bridgeStatus.isNativeHost]);
 
   const emitHapticAndVoice = useCallback(
     (
@@ -614,6 +687,7 @@ export default function App() {
     setTraveledMeters(0);
     setTraveledSegmentIndex(0);
     stopSpeaking();
+    pushStopToNativeWatch();
     setWatchScreen('map');
     setLastSpokenText('Đã dừng dẫn đường.');
   };
@@ -940,9 +1014,19 @@ export default function App() {
             }
             onSaveCurrentDestination={handleSaveCurrentDestination}
             onDeleteSavedPlace={handleDeleteSavedPlace}
+            nativeWatchConnected={bridgeStatus.connected}
+            onOpenWatchConnect={() => setConnectModalOpen(true)}
           />
         )}
       </main>
+
+      <WatchConnectModal
+        open={connectModalOpen}
+        onClose={() => setConnectModalOpen(false)}
+        bridgeStatus={bridgeStatus}
+        onConnectNativeWatch={() => requestNativeWatchConnection()}
+        latestPacket={latestWatchPacket}
+      />
     </div>
   );
 }

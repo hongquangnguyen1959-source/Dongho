@@ -16,6 +16,7 @@ import {
   Vibrate,
   Volume2,
   VolumeX,
+  Watch,
 } from 'lucide-react';
 import type {
   NavigationRoute,
@@ -69,6 +70,8 @@ interface CompanionPanelProps {
   onQuickRouteToSaved: (place: SavedPlace) => void;
   onSaveCurrentDestination: () => void;
   onDeleteSavedPlace: (id: string) => void;
+  nativeWatchConnected: boolean;
+  onOpenWatchConnect: () => void;
 }
 
 type CompanionTab = 'route' | 'voice' | 'saved';
@@ -110,6 +113,8 @@ export function CompanionPanel({
   onQuickRouteToSaved,
   onSaveCurrentDestination,
   onDeleteSavedPlace,
+  nativeWatchConnected,
+  onOpenWatchConnect,
 }: CompanionPanelProps) {
   const [activeTab, setActiveTab] = useState<CompanionTab>('route');
 
@@ -139,18 +144,32 @@ export function CompanionPanel({
               Đồng bộ tức thì tới Huawei Watch GT 3 Pro
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onUseLiveGps}
-            className={`h-9 px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
-              isUsingLiveGps
-                ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
-                : 'bg-white/[0.04] border-white/10 text-neutral-200 hover:bg-white/[0.09]'
-            }`}
-          >
-            <LocateFixed className="w-3.5 h-3.5" />
-            <span>{isUsingLiveGps ? 'Đang dùng GPS' : 'GPS thực tế'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenWatchConnect}
+              className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
+                nativeWatchConnected
+                  ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                  : 'bg-emerald-500 text-black border-emerald-400 hover:bg-emerald-400'
+              }`}
+            >
+              <Watch className="w-3.5 h-3.5" />
+              <span>{nativeWatchConnected ? 'GT 3 Pro: OK' : 'Kết nối GT 3 Pro'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onUseLiveGps}
+              className={`h-9 px-3 rounded-xl text-xs font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
+                isUsingLiveGps
+                  ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                  : 'bg-white/[0.04] border-white/10 text-neutral-200 hover:bg-white/[0.09]'
+              }`}
+            >
+              <LocateFixed className="w-3.5 h-3.5" />
+              <span>{isUsingLiveGps ? 'GPS bật' : 'GPS'}</span>
+            </button>
+          </div>
         </div>
 
         {/* Origin line + GPS feedback */}

@@ -1,0 +1,44 @@
+<div class="watch-root" onswipe="handleSwipe">
+  <!-- Top circular safe-zone: Clock & Phone Link -->
+  <div class="top-bar">
+    <text class="clock-text">{{ clockText }}</text>
+    <text class="status-text {{ isConnected ? 'status-ok' : 'status-wait' }}">
+      {{ statusLabel }}
+    </text>
+  </div>
+
+  <!-- Active Turn-by-Turn Navigation View -->
+  <div class="nav-body" if="{{ isNavigating }}">
+    <canvas ref="arrowCanvas" class="arrow-canvas"></canvas>
+
+    <text class="distance-text">{{ distanceText }}</text>
+    <text class="street-text">{{ streetName }}</text>
+
+    <text class="next-text" if="{{ nextTurn }}">
+      Sau do: {{ nextTurn }}
+    </text>
+  </div>
+
+  <!-- Idle / Waiting for Android Companion View -->
+  <div class="idle-body" else>
+    <text class="idle-title">GT Nav Pro</text>
+    <text class="idle-sub">
+      {{ isConnected ? 'San sang nhan lo trinh tu dien thoai' : 'Mo GT Nav Pro tren dien thoai Android' }}
+    </text>
+    <input
+      type="button"
+      class="ping-btn"
+      value="Kiem tra ket noi"
+      onclick="handlePingPhone"
+    />
+  </div>
+
+  <!-- Bottom circular safe-zone: ETA & Remaining Distance -->
+  <div class="bottom-bar" if="{{ isNavigating }}">
+    <text class="eta-line">{{ remainingDuration }} · {{ remainingDistance }}</text>
+    <text class="arrival-line">Den luc {{ etaClock }}</text>
+  </div>
+  <div class="bottom-bar" else>
+    <text class="hint-line">Vuot phai de thoat</text>
+  </div>
+</div>
